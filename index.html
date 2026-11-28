@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mesa 29N</title>
+  <meta name="description" content="Guía personal de la jornada para la Presidencia de una Mesa electoral (Cortes Generales 2026).">
+  <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f151b" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mesa 29N">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="top">
+    <div class="top__row">
+      <p class="top__brand"><span aria-hidden="true" class="top__dot"></span>Mesa 29N</p>
+      <p class="top__meta">
+        <span id="net" class="net" hidden>Sin conexión</span>
+        <time id="clock" class="clock" aria-label="Hora actual"></time>
+      </p>
+    </div>
+    <button type="button" id="intr-strip" class="intr-strip" data-action="ir-intr" hidden></button>
+    <div id="save-warn" class="save-warn" role="alert" hidden>
+      <p class="save-warn__t"><strong id="save-warn-t">No se ha guardado el progreso.</strong></p>
+      <button type="button" class="btn btn--small" id="save-retry" aria-label="Reintentar guardar">Reintentar</button>
+      <button type="button" class="btn btn--small btn--ghost" id="save-more" aria-expanded="true" aria-controls="save-warn-d" hidden>Detalles</button>
+      <p class="save-warn__d" id="save-warn-d"></p>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section id="view-ahora" class="view" aria-labelledby="t-ahora" data-view="ahora">
+      <h1 id="t-ahora" class="sr-only">Ahora</h1>
+      <div id="ahora"></div>
+    </section>
+    <section id="view-fases" class="view" aria-labelledby="t-fases" data-view="fases" hidden>
+      <h1 id="t-fases" class="view__title">La jornada</h1>
+      <div id="fases"></div>
+    </section>
+    <section id="view-consultas" class="view" aria-labelledby="t-consultas" data-view="consultas" hidden>
+      <h1 id="t-consultas" class="view__title">Consultas e incidencias</h1>
+      <div class="search">
+        <label for="q" class="sr-only">Buscar incidencia</label>
+        <input id="q" type="search" placeholder="Buscar: MiDNI, papeletas, nulo…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <div id="consultas"></div>
+    </section>
+    <section id="view-manual" class="view" aria-labelledby="t-manual" data-view="manual" hidden>
+      <h1 id="t-manual" class="view__title">Manual</h1>
+      <div id="manual"></div>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" class="tab" data-tab="ahora" aria-current="page">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span>Ahora</span>
+    </button>
+    <button type="button" class="tab" data-tab="fases">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+      <span>Jornada</span>
+    </button>
+    <button type="button" class="tab" data-tab="consultas">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5M12 17v.01"/></svg>
+      <span>Incidencias</span>
+    </button>
+    <button type="button" class="tab" data-tab="manual">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4.5h9l5 5V19.5H5z"/><path d="M14 4.5v5h5"/></svg>
+      <span>Manual</span>
+    </button>
+  </nav>
+
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet__bar">
+      <button type="button" class="btn btn--ghost" data-close>Cerrar</button>
+    </div>
+    <div id="sheet-body" class="sheet__body"></div>
+  </dialog>
+
+  <dialog id="visor" class="visor" aria-labelledby="visor-title">
+    <div class="visor__bar">
+      <button type="button" class="btn btn--ghost" data-close>Cerrar</button>
+      <h2 id="visor-title" class="visor__title">PDF</h2>
+      <button type="button" class="btn btn--ghost" id="visor-zoom" aria-pressed="false">Ampliar</button>
+    </div>
+    <div class="visor__scroll" id="visor-scroll">
+      <p id="visor-msg" class="visor__msg" role="status" hidden></p>
+      <img id="visor-img" alt="" decoding="async">
+    </div>
+    <div class="visor__nav">
+      <button type="button" class="btn" id="visor-prev">‹ Anterior</button>
+      <button type="button" class="btn" id="visor-next">Siguiente ›</button>
+      <button type="button" class="btn btn--ghost visor__pdf" data-action="pdf-completo" data-label="PDF completo">PDF completo</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title" class="confirm__title"></h2>
+      <div id="confirm-body" class="confirm__body"></div>
+      <div class="confirm__actions">
+        <button type="submit" value="no" class="btn btn--ghost" id="confirm-no">Cancelar</button>
+        <button type="submit" value="si" class="btn btn--primary" id="confirm-ok">Aceptar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button type="button" class="btn btn--ghost toast__undo" id="toast-undo">Deshacer</button>
+  </div>
+
+  <noscript><p class="noscript">Esta guía necesita JavaScript activado.</p></noscript>
+</body>
+</html>

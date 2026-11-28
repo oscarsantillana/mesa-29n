@@ -1,0 +1,45 @@
+name: Publicar Mesa 29N en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comprobar la aplicación
+        run: npm test
+      - name: Preparar los archivos públicos
+        run: |
+          mkdir _site
+          cp -R index.html manifest.webmanifest sw.js css js icons pdf _site/
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: _site
+
+  publicar:
+    needs: preparar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacion.outputs.page_url }}
+    steps:
+      - name: Desplegar
+        id: publicacion
+        uses: actions/deploy-pages@v5.0.1

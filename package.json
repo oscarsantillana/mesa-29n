@@ -1,0 +1,11 @@
+{
+  "name": "mesa-29n",
+  "private": true,
+  "type": "module",
+  "description": "PWA personal para la Presidencia de una Mesa electoral (29N 2026). Sin dependencias en tiempo de ejecución.",
+  "scripts": {
+    "start": "node tests/server.js 8029",
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e.js && node tests/e2e-regresion.js"
+  }
+}
