@@ -470,9 +470,45 @@ try {
     assert.equal(await p.locator('#consultas .inc-btn').first().getAttribute('data-id'), 'orden-publico', 'primero la ficha de orden público');
     await p.locator('#consultas .inc-btn[data-id="orden-publico"]').click();
     assert.doesNotMatch(await p.locator('#sheet-body').textContent(), /mossos|guardia urbana/i, 'los alias no cambian el texto del manual');
+    await p.locator('#sheet [data-close]').click();
+    // Regresión de consultas naturales y falsos positivos
+    const nuevas = {
+      'se han acabado las papeletas': 'faltan-papeletas',
+      'interventor de otra provincia': 'interventor-voto',
+      'doble voto': 'interventor-otra-mesa',
+    };
+    for (const [q, id] of Object.entries(nuevas)) {
+      await p.locator('#q').fill(q);
+      assert.equal(await p.locator('#consultas .inc-btn').first().getAttribute('data-id'), id, `«${q}» → primero ${id}`);
+    }
+    await p.locator('#q').fill('se han perdido las urnas');
+    assert.equal(await p.locator('#consultas .inc-btn').count(), 0, 'sin falsos positivos para consulta inexistente');
+    // Fichas de discrepancia censal y corrección citan PDF 26, 29 y 33
+    await p.locator('#q').fill('discrepancia');
+    await p.locator('#consultas .inc-btn[data-id="discrepancia-censal"]').click();
+    for (const pg of ['26', '29', '33']) assert.equal(await p.locator(`#sheet [data-p="${pg}"]`).count(), 1, `discrepancia-censal incluye PDF ${pg}`);
+    assert.match(await p.locator('#sheet-body').textContent(), /resumen numérico/i);
+    await p.locator('#sheet [data-close]').click();
     await ctx.close();
   }
-  ok('incidencias: «policia», «mossos», «guardia urbana», «carnet», «presidente», «ciego», «sordo», «jez», «periodista», «braile»… encuentran su ficha sin cambiar el texto');
+  ok('incidencias: búsquedas cotidianas, nuevas frases naturales sin falsos positivos y discrepancia censal (PDF 26, 29, 33)');
+
+  // ---------- 7b. Tarjeta «Se repite con cada votante»: apéndices y copias de interventores ----------
+  {
+    const { ctx, p } = await abrir({ estado: { v: 1, fase: 'votacion', hechos: { 'v-inicio': '2026-11-29T08:00:00.000Z' }, interrupciones: [], suspension: null } });
+    const ciclo = p.locator('article.card', { hasText: 'Se repite con cada votante' });
+    const txt = await ciclo.textContent();
+    assert.match(txt, /apéndice de altas.*bajas/i);
+    assert.match(txt, /apéndice de solicitantes de voto por correo.*aunque falte la «C»/i);
+    assert.match(txt, /copias de nombramientos.*interventores en otra Mesa/i);
+    for (const pg of ['6', '7', '9', '10', '26']) assert.ok(await ciclo.locator(`[data-p="${pg}"]`).count() >= 1, `ciclo incluye PDF ${pg}`);
+    await ciclo.locator('[data-action="inc"][data-id="interventor-otra-mesa"]').click();
+    await p.locator('#sheet[open]').waitFor();
+    assert.match(await p.locator('#sheet-title').textContent(), /interventor en otra Mesa/i);
+    await p.locator('#sheet [data-close]').click();
+    await ctx.close();
+  }
+  ok('«Se repite con cada votante» recuerda apéndices (altas/bajas, correo sin C) y copias de interventores en otra Mesa con enlaces a fichas y PDF 6, 7, 9, 10, 26');
 
   // ---------- 8. PDF completo: una sola preparación y gesto de compartir ----------
   const stubPdf = ({ retraso = 0, falla = false, share = 'ok', offline = false } = {}) => (cfg) => {

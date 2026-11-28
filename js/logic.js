@@ -391,10 +391,20 @@ const textoBusqueda = new Map(INCIDENCIAS.map((i) => [i.id, normTexto([
   ...(BUSQUEDA_ALIAS[i.id] || []),
 ].join(' '))]));
 
+// Palabras gramaticales que en frases cotidianas («se han acabado las papeletas»,
+// «interventor de otra provincia») no aportan contenido y estorban la coincidencia.
+// No se ignoran palabras con carga discriminante («no», «sin», «otra», «dos», «c», «x»).
+const PALABRAS_VACIAS = new Set([
+  'a', 'al', 'con', 'de', 'del', 'el', 'en', 'ha', 'han', 'he', 'hemos',
+  'la', 'las', 'le', 'les', 'lo', 'los', 'me', 'o', 'para', 'por', 'que', 'se', 'un', 'una', 'unos', 'unas', 'y',
+]);
+
 // Devuelve las incidencias en las que aparece cada palabra buscada (o una de sus variantes).
 export function buscarIncidencias(q, lista = INCIDENCIAS) {
-  const palabras = normTexto(q).split(/[^a-z0-9ñ]+/).filter(Boolean);
-  if (!palabras.length) return lista;
+  const todas = normTexto(q).split(/[^a-z0-9ñ]+/).filter(Boolean);
+  if (!todas.length) return lista;
+  const utiles = todas.filter((t) => !PALABRAS_VACIAS.has(t));
+  const palabras = utiles.length ? utiles : todas;
   const formas = palabras.map((t) => [...new Set([t, raiz(t), ...(BUSQUEDA_SINONIMOS[t] || []), ...(BUSQUEDA_SINONIMOS[raiz(t)] || [])])]);
   const esta = (txt) => (alt) => alt.some((f) => txt.includes(f));
   // Primero las fichas cuyo título o términos cotidianos coinciden; después, el resto.

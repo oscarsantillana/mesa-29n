@@ -58,7 +58,9 @@ test('datos: excepciones obligatorias cubiertas', () => {
     assert.ok(incIds.has(id), `falta incidencia ${id}`);
   }
   const disc = INCIDENCIAS.find((i) => i.id === 'discrepancia-censal');
-  assert.deepEqual([...disc.pdf].sort(), [26, 29]);
+  assert.deepEqual([...disc.pdf].sort((a, b) => a - b), [26, 29, 33]);
+  const corr = INCIDENCIAS.find((i) => i.id === 'correccion-errores');
+  assert.deepEqual([...corr.pdf].sort((a, b) => a - b), [26, 29, 33]);
   const susp = INCIDENCIAS.find((i) => i.id === 'suspension').actuacion.join(' ');
   assert.match(susp, /PROVINCIAL/);
   assert.equal(CONTEXTO.senadoMax, 3);
@@ -381,4 +383,87 @@ test('búsqueda de incidencias: palabras cotidianas y variantes llevan a su fich
   for (const id of Object.keys(BUSQUEDA_ALIAS)) assert.ok(INCIDENCIAS.some((i) => i.id === id), id);
   for (const [k, v] of Object.entries(BUSQUEDA_SINONIMOS)) assert.equal(k, L.normTexto(k), `sinónimo normalizado: ${k}`), assert.ok(v.length);
   assert.ok(INCIDENCIAS.every((i) => !/mossos|guardia urbana/i.test([i.titulo, ...i.actuacion, i.nota || ''].join(' '))));
+});
+
+test('ciclo de votante: diferencia altas/bajas, recuerda apéndice de correo sin C y copias de interventores en otra Mesa (PDF 6–7, 9–10, 26)', () => {
+  const pasoCenso = CICLO_VOTANTE[2];
+  assert.match(pasoCenso.texto, /apéndice de altas.*bajas/i);
+  assert.match(pasoCenso.texto, /apéndice de solicitantes de voto por correo.*aunque falte la «C»/i);
+  assert.match(pasoCenso.texto, /copias de nombramientos.*interventores en otra Mesa/i);
+  assert.match(pasoCenso.texto, /no puede votar presencialmente/i);
+  assert.deepEqual([...pasoCenso.pdf].sort((a, b) => a - b), [6, 7, 9, 10, 26]);
+  for (const id of ['letra-c', 'interventor-otra-mesa', 'no-figura-censo', 'tarjeta-censal']) {
+    assert.ok(pasoCenso.inc.includes(id), `falta enlace a ficha ${id}`);
+  }
+  const otraMesa = INCIDENCIAS.find((i) => i.id === 'interventor-otra-mesa');
+  assert.deepEqual([...otraMesa.pdf].sort((a, b) => a - b), [7, 26]);
+  assert.match(otraMesa.actuacion.join(' '), /doble voto/i);
+  const letraC = INCIDENCIAS.find((i) => i.id === 'letra-c');
+  assert.deepEqual([...letraC.pdf].sort((a, b) => a - b), [6, 10, 26]);
+  assert.match(letraC.actuacion.join(' '), /aunque falte la «C»/i);
+});
+
+test('discrepancia censal y guía Markdown: recogen PDF 26, 29 y 33 sin dictar resolución', () => {
+  for (const id of ['correccion-errores', 'discrepancia-censal']) {
+    const f = INCIDENCIAS.find((i) => i.id === id);
+    const txt = [f.titulo, ...f.actuacion, f.nota || ''].join(' ');
+    assert.deepEqual([...f.pdf].sort((a, b) => a - b), [26, 29, 33], `${id} cita 26, 29 y 33`);
+    assert.match(txt, /PDF 26/);
+    assert.match(txt, /acta de sesión/i);
+    assert.match(txt, /PDF 29/);
+    assert.match(txt, /escrutinio del Senado/i);
+    assert.match(txt, /PDF 33/);
+    assert.match(txt, /nota al pie/i);
+    assert.match(txt, /resumen numérico/i);
+    assert.match(txt, /no suma|no altera/i);
+    assert.match(txt, /Junta Electoral de Zona/i);
+  }
+  const disc = INCIDENCIAS.find((i) => i.id === 'discrepancia-censal');
+  assert.match(disc.nota, /sin dictar una resolución/i);
+  const md = fs.readFileSync(path.join(root, 'manual-mesa-electoral-29n-2026.md'), 'utf8');
+  assert.match(md, /PDF 26.*acta de sesión/i);
+  assert.match(md, /PDF 29.*De corrección de errores materiales/i);
+  assert.match(md, /PDF 33.*resumen numérico/i);
+  assert.match(md, /sin dictar una resolución/i);
+  assert.match(md, /Junta Electoral de Zona/i);
+  assert.match(md, /apéndice de solicitantes de voto por correo aunque falte la «C»/i);
+  assert.match(md, /acreditada como interventora en otra Mesa/i);
+});
+
+test('búsqueda de incidencias: frases naturales nuevas sin falsos positivos obvios', () => {
+  const ids = (q) => L.buscarIncidencias(q).map((i) => i.id);
+  // Nuevas consultas objetivo
+  assert.equal(ids('se han acabado las papeletas')[0], 'faltan-papeletas');
+  assert.equal(ids('se acabaron las papeletas')[0], 'faltan-papeletas');
+  assert.equal(ids('reposición de papeletas')[0], 'faltan-papeletas');
+  assert.equal(ids('reponer papeletas')[0], 'faltan-papeletas');
+  assert.deepEqual(ids('interventor de otra provincia'), ['interventor-voto']);
+  assert.equal(ids('interventora de otra provincia')[0], 'interventor-voto');
+  assert.equal(ids('doble voto')[0], 'interventor-otra-mesa');
+  assert.equal(ids('voto doble')[0], 'interventor-otra-mesa');
+  // Evita falsos positivos obvios y preserva consultas vecinas
+  assert.deepEqual(ids('se han perdido las urnas'), []);
+  assert.deepEqual(ids('se han acabado las urnas'), []);
+  assert.deepEqual(ids('interventor de marte'), []);
+  assert.deepEqual(ids('doble papeleta'), []);
+  assert.ok(!ids('sobre sin papeleta').includes('faltan-papeletas'), '«sobre sin papeleta» no debe devolver faltan-papeletas');
+  assert.ok(ids('sobre sin papeleta').includes('voto-blanco'));
+  assert.equal(ids('interventor en otra mesa')[0], 'interventor-otra-mesa', '«interventor en otra mesa» mantiene primero interventor-otra-mesa');
+  assert.ok(!ids('interventor de otra provincia').includes('interventor-otra-mesa'));
+});
+
+test('actualización de caché: nueva VERSION conserva el esquema de almacenamiento de una jornada iniciada', () => {
+  const code = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const ctx = { self: { addEventListener() {}, location: { origin: 'x' } }, module: { exports: {} } };
+  vm.runInNewContext(code, ctx);
+  assert.equal(ctx.module.exports.VERSION, '2026-11-28.6');
+  assert.equal(L.STORAGE_KEY, 'mesa29n.v1');
+  const previa = {
+    v: 1,
+    fase: 'votacion',
+    hechos: { 'a-presencia': '2026-11-29T07:30:00.000Z', 'a-censo': '2026-11-29T07:45:00.000Z', 'v-inicio': '2026-11-29T08:00:00.000Z' },
+    interrupciones: [{ inicio: '2026-11-29T09:15:00.000Z', fin: '2026-11-29T09:20:00.000Z' }],
+    suspension: null,
+  };
+  assert.deepEqual(L.normalizar(previa), previa);
 });
