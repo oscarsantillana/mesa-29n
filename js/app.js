@@ -308,6 +308,7 @@ function renderAhora() {
 
   // Tarea que toca (con suspensión registrada no se propone el cierre ni el escrutinio)
   const sig = siguienteFase(f.id);
+  let cicloArriba = false;
   if (!bloqueada && !estado.suspension) {
     if (pend.length === 0) {
       // Con las entregas confirmadas ya se muestra la tarjeta de fin: no se repite aquí.
@@ -325,13 +326,17 @@ function renderAhora() {
           <span>${i + 1}. ${esc(p.titulo)}</span><span aria-hidden="true">↓</span></button></li>`).join('')}</ol>`;
       }
       entregas.forEach((p, i) => { h += heroHtml(p, { entrega: true, focus: i === 0 }); });
+    } else if (pend[0].recurrente && (f.herramientas || []).includes('ciclo') && !interrupcionAbierta(estado)) {
+      cicloArriba = true;
+      h += cicloHtml({ principal: esActual });
+      h += heroHtml(pend[0], { label: 'Durante toda la jornada', jornada: true });
     } else {
       h += heroHtml(pend[0], { label: esActual ? 'Ahora toca' : 'Siguiente en esta fase', focus: true });
     }
   }
 
   // Herramientas de la fase
-  if ((f.herramientas || []).includes('ciclo')) h += cicloHtml();
+  if ((f.herramientas || []).includes('ciclo') && !cicloArriba) h += cicloHtml();
   if ((f.herramientas || []).includes('interrupcion')) h += interrupcionHtml(false);
   if ((f.herramientas || []).includes('prorroga')) h += interrupcionHtml(true);
 
@@ -381,28 +386,58 @@ function avanzarBtn(sig, donde) {
   return `<button type="button" class="btn btn--primary btn--big btn--block" data-action="avanzar" data-donde="${donde}" ${ok ? '' : 'aria-disabled="true"'}>Pasar a: ${esc(sig.titulo)} →</button>`;
 }
 
-function heroHtml(p, { label = 'Ahora toca', entrega = false, focus = false } = {}) {
-  return `<article class="card hero${entrega ? ' hero--entrega' : ''}" aria-labelledby="h-${p.id}">
+function heroHtml(p, { label = 'Ahora toca', entrega = false, focus = false, jornada = false } = {}) {
+  // «jornada»: paso recurrente con la votación abierta. Se muestra tras el procedimiento de voto,
+  // como tarea de fondo, y su marca (fin de la votación) no se presenta como acción principal.
+  const accion = jornada
+    ? `<p class="small muted">Márcalo solo al llegar la hora de cierre (20:00 más la prórroga, si la hay).</p>
+      <button type="button" class="btn btn--block" data-action="toggle" data-id="${p.id}" data-from="hero">${esc(p.boton || 'Hecho')}</button>`
+    : `<button type="button" class="btn btn--ok btn--big" data-action="toggle" data-id="${p.id}" data-from="hero">✓ ${esc(p.boton || 'Hecho')}</button>`;
+  return `<article class="card hero${entrega ? ' hero--entrega' : ''}${jornada ? ' hero--jornada' : ''}" aria-labelledby="h-${p.id}">
     <p class="kicker hero__label">${entrega ? 'Confirmación independiente' : esc(label)}${p.franja ? ` · ${esc(p.franja)}` : ''}</p>
     <h3 id="h-${p.id}" ${focus ? 'data-hero' : ''} tabindex="-1">${esc(p.titulo)}</h3>
     ${quienChips(p.quien)}
     <ul class="hero__list">${p.hacer.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <div class="done-box"><p>Cómo saber que está hecho</p><p>${esc(p.hecho)}</p></div>
     <div class="hero__actions">
-      <button type="button" class="btn btn--ok btn--big" data-action="toggle" data-id="${p.id}" data-from="hero">✓ ${esc(p.boton || 'Hecho')}</button>
+      ${accion}
     </div>
     <div class="refs">${pdfBtns(p.pdf)}${incBtns(p.inc || [])}</div>
   </article>`;
 }
 
-function cicloHtml() {
-  return `<article class="card" aria-labelledby="ciclo-t">
-    <p class="kicker">Se repite con cada votante</p>
-    <h3 id="ciclo-t" style="margin-top:4px">Procedimiento de voto</h3>
-    <p class="small muted" style="margin-top:4px">La app no registra votantes ni datos personales.</p>
-    <ol class="cycle">${CICLO_VOTANTE.map((c) => `<li><div>${quienChips(c.quien)}<p>${esc(c.texto)}</p>
-      <div class="refs" style="margin-top:6px">${pdfBtns(c.pdf)}${incBtns(c.inc || [])}</div></div></li>`).join('')}</ol>
-    <div class="refs">${incBtns(['ayuda-voto', 'accesibilidad-general', 'solo-una-eleccion'])}</div>
+// Procedimiento por votante. Solo se numeran las seis acciones (hijos directos de .cycle):
+// quién actúa va en un párrafo, no en una lista anidada, y las aclaraciones no llevan número.
+const CICLO_CORTO = { E: 'Votante', V: 'Vocales', P: 'Tú' };
+const quienCiclo = (c) => c.quien.map((k) => (c.tu ? `Tú · ${ACTORES[k]}` : ACTORES[k])).join(', ');
+function cicloHtml({ principal = false } = {}) {
+  // Cada flecha va pegada al paso anterior para que ninguna línea empiece por «→».
+  const resumen = CICLO_VOTANTE.map((c, i, a) => `<span class="cycle-sum__g"><span class="cycle-sum__i${c.tu ? ' cycle-sum__i--tu' : ''}">${i + 1}&nbsp;${esc(c.quien.map((k) => CICLO_CORTO[k] || ACTORES[k]).join(', '))}</span>${
+    i < a.length - 1 ? '<span aria-hidden="true" class="cycle-sum__sep">→</span><span class="sr-only">, </span>' : ''}</span>`).join(' ');
+  const pasos = CICLO_VOTANTE.map((c, i) => {
+    const id = `ciclo-${i + 1}`;
+    const refs = [...new Set(c.pdf)].length + (c.inc || []).filter((x) => INC.has(x)).length;
+    const abierto = ui.abiertos.has(id);
+    const refsHtml = refs > 2
+      ? `<button type="button" class="btn btn--small cycle__more" data-action="expand" data-id="${id}" aria-expanded="${abierto}" aria-controls="det-${id}">Fichas y páginas del paso ${i + 1} (${refs})</button>
+        <div class="refs cycle__refs" id="det-${id}"${abierto ? '' : ' hidden'}>${pdfBtns(c.pdf)}${incBtns(c.inc || [])}</div>`
+      : `<div class="refs cycle__refs">${pdfBtns(c.pdf)}${incBtns(c.inc || [])}</div>`;
+    return `<li class="cycle__step${c.tu ? ' cycle__step--tu' : ''}"><span class="cycle__n" aria-hidden="true">${i + 1}</span><div class="cycle__body">
+      <p class="cycle__who"><span class="sr-only">Paso ${i + 1}. Quién actúa: </span>${esc(quienCiclo(c))}</p>
+      <p class="cycle__do">${esc(c.texto)}</p>
+      ${c.detalle ? `<ul class="cycle__det">${c.detalle.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${c.alerta ? `<p class="cycle__alert"><strong>No vota aquí.</strong> ${esc(c.alerta)}</p>` : ''}
+      ${refsHtml}</div></li>`;
+  }).join('');
+  return `<article class="card cycle-card${principal ? ' cycle-card--main' : ''}" aria-labelledby="ciclo-t" id="ciclo-card">
+    <p class="kicker">${principal ? 'Votación abierta · se repite con cada votante' : 'Se repite con cada votante'}</p>
+    <h3 id="ciclo-t" tabindex="-1"${principal ? ' data-hero' : ''}>Procedimiento de voto</h3>
+    <p class="cycle-sum"><span class="sr-only">Orden: </span>${resumen}</p>
+    <p style="margin-top:4px"><strong>Tu parte es el paso ${CICLO_VOTANTE.findIndex((c) => c.tu) + 1}.</strong> Mantén el sobre cerrado a la vista, di el nombre de la persona y «vota», y devuélvele el sobre.</p>
+    <ol class="cycle" role="list">${pasos}</ol>
+    <p class="small muted" style="margin-top:12px">Si hace falta:</p>
+    <div class="refs" style="margin-top:6px">${incBtns(['ayuda-voto', 'accesibilidad-general', 'solo-una-eleccion'])}</div>
+    <p class="small muted" style="margin-top:12px">La app no registra votantes ni datos personales.</p>
   </article>`;
 }
 

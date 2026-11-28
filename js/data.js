@@ -640,41 +640,63 @@ export const FASES = [
 ];
 
 // Procedimiento que se repite con cada votante (no se registra a nadie).
+// «texto»: la acción, breve. «detalle»: aclaraciones siempre visibles (no numeradas).
+// «alerta»: condición esencial que impide votar aquí, siempre visible.
+// «tu»: la acción de la Presidencia (quien usa la app), destacada.
 export const CICLO_VOTANTE = [
   {
     quien: ['E'],
-    texto: 'La persona se acerca a la Mesa y dice su nombre y apellidos.',
+    texto: 'Se acerca a la Mesa y dice su nombre y apellidos.',
     pdf: [9],
   },
   {
     quien: ['V'],
-    texto:
-      'Comprobar identidad: DNI (también con MiDNI), pasaporte o carné de conducir con fotografía. Originales, aunque estén caducados. Nunca fotocopias.',
+    texto: 'Comprueban su identidad con un documento original.',
+    detalle: [
+      'DNI (también con MiDNI), pasaporte o carné de conducir con fotografía.',
+      'Valen aunque estén caducados. Nunca fotocopias.',
+      'También pueden comprobarlo los interventores que lo deseen.',
+    ],
     pdf: [9],
     inc: ['documentos-identidad', 'midni'],
   },
   {
     quien: ['V'],
-    texto:
-      'Comprobar que figura en el censo de la Mesa (o en el apéndice de altas, y no en el de bajas). Aunque figure, no puede votar presencialmente aquí si tiene la «C», si aparece en el apéndice de solicitantes de voto por correo (aunque falte la «C») o si consta en las copias de nombramientos de censados aquí acreditados como interventores en otra Mesa.',
-    pdf: [6, 7, 9, 10, 26],
-    inc: ['letra-c', 'interventor-otra-mesa', 'no-figura-censo', 'tarjeta-censal'],
+    texto: 'Comprueban que figura en el censo de la Mesa.',
+    detalle: [
+      'Vale también si figura en el apéndice de altas.',
+      'Si no figura, puede presentar una certificación censal específica de alta o una sentencia judicial que reconozca su derecho a votar en esta Mesa.',
+      'El interventor acreditado en esta Mesa vota al final, con la Mesa, si está censado en la provincia de Barcelona para todos los procesos convocados.',
+    ],
+    alerta:
+      'No puede votar aquí si figura en el apéndice de bajas. Y aunque figure en el censo, no puede votar presencialmente aquí si tiene la «C», si aparece en el apéndice de solicitantes de voto por correo (aunque falte la «C») o si consta en las copias de nombramientos de censados aquí acreditados como interventores en otra Mesa.',
+    pdf: [6, 7, 9, 10, 12, 26],
+    inc: ['letra-c', 'interventor-otra-mesa', 'interventor-voto', 'no-figura-censo', 'tarjeta-censal'],
   },
   {
     quien: ['P'],
-    texto:
-      'Recibe el sobre cerrado sin ocultarlo, dice en voz alta el nombre y «vota», y devuelve el sobre.',
+    tu: true,
+    texto: 'Recibe el sobre, di su nombre y «vota», y devuélveselo.',
+    detalle: [
+      'Recibe el sobre de votación cerrado.',
+      'Mantenlo siempre a la vista del público: no lo ocultes en ningún momento.',
+      'Di en voz alta su nombre y añade «vota».',
+      'Devuélvele el sobre para que lo introduzca en la urna.',
+    ],
     pdf: [10],
   },
   {
     quien: ['E'],
-    texto: 'La persona votante introduce el sobre en la urna.',
+    texto: 'Introduce su sobre en la urna.',
     pdf: [10],
   },
   {
     quien: ['V'],
-    texto:
-      'Anotar nombre y apellidos en la lista numerada, en orden, con su número del censo (o que aportó alta o sentencia). Si solo vota en una elección, «x» en la columna de la elección en la que se abstiene.',
+    texto: 'Anotan su nombre y apellidos en la lista numerada.',
+    detalle: [
+      'En el orden en que votan, con su número del censo (o indicando que aportó alta o sentencia).',
+      'Si solo vota en una elección: «x» en la columna de la elección en la que se abstiene.',
+    ],
     pdf: [10, 31],
     inc: ['solo-una-eleccion'],
   },

@@ -387,12 +387,17 @@ test('búsqueda de incidencias: palabras cotidianas y variantes llevan a su fich
 
 test('ciclo de votante: diferencia altas/bajas, recuerda apéndice de correo sin C y copias de interventores en otra Mesa (PDF 6–7, 9–10, 26)', () => {
   const pasoCenso = CICLO_VOTANTE[2];
-  assert.match(pasoCenso.texto, /apéndice de altas.*bajas/i);
-  assert.match(pasoCenso.texto, /apéndice de solicitantes de voto por correo.*aunque falte la «C»/i);
-  assert.match(pasoCenso.texto, /copias de nombramientos.*interventores en otra Mesa/i);
-  assert.match(pasoCenso.texto, /no puede votar presencialmente/i);
-  assert.deepEqual([...pasoCenso.pdf].sort((a, b) => a - b), [6, 7, 9, 10, 26]);
-  for (const id of ['letra-c', 'interventor-otra-mesa', 'no-figura-censo', 'tarjeta-censal']) {
+  const txtCenso = [pasoCenso.texto, ...(pasoCenso.detalle || []), pasoCenso.alerta || ''].join(' ');
+  assert.match(txtCenso, /censo de la Mesa/i);
+  assert.match(txtCenso, /apéndice de altas/i);
+  assert.match(pasoCenso.alerta, /no puede votar aquí si figura en el apéndice de bajas/i, 'bajas excluye a cualquiera, no solo a las altas');
+  assert.match(txtCenso, /certificación censal específica de alta.*sentencia judicial que reconozca su derecho a votar en esta Mesa/i);
+  assert.match(txtCenso, /interventor acreditado en esta Mesa vota al final.*censado en la provincia de Barcelona para todos los procesos/i);
+  assert.match(pasoCenso.alerta, /apéndice de solicitantes de voto por correo.*aunque falte la «C»/i);
+  assert.match(pasoCenso.alerta, /copias de nombramientos.*interventores en otra Mesa/i);
+  assert.match(pasoCenso.alerta, /no puede votar presencialmente/i);
+  assert.deepEqual([...pasoCenso.pdf].sort((a, b) => a - b), [6, 7, 9, 10, 12, 26]);
+  for (const id of ['letra-c', 'interventor-otra-mesa', 'interventor-voto', 'no-figura-censo', 'tarjeta-censal']) {
     assert.ok(pasoCenso.inc.includes(id), `falta enlace a ficha ${id}`);
   }
   const otraMesa = INCIDENCIAS.find((i) => i.id === 'interventor-otra-mesa');
@@ -401,6 +406,28 @@ test('ciclo de votante: diferencia altas/bajas, recuerda apéndice de correo sin
   const letraC = INCIDENCIAS.find((i) => i.id === 'letra-c');
   assert.deepEqual([...letraC.pdf].sort((a, b) => a - b), [6, 10, 26]);
   assert.match(letraC.actuacion.join(' '), /aunque falte la «C»/i);
+});
+
+test('ciclo de votante: seis acciones en orden, una por actor, y la Presidencia (tú) con el sobre a la vista (PDF 9–10)', () => {
+  assert.deepEqual(CICLO_VOTANTE.map((c) => c.quien.join('')), ['E', 'V', 'V', 'P', 'E', 'V']);
+  assert.deepEqual(CICLO_VOTANTE.filter((c) => c.tu).map((c) => c.quien), [['P']], 'solo el paso de la Presidencia se destaca');
+  for (const c of CICLO_VOTANTE) {
+    assert.ok(c.texto.length <= 70, `acción breve: ${c.texto}`);
+    assert.ok(c.pdf.length >= 1);
+  }
+  const tu = CICLO_VOTANTE.find((c) => c.tu);
+  const txt = [tu.texto, ...tu.detalle].join(' ');
+  assert.match(txt, /sobre de votación cerrado/i);
+  assert.match(txt, /a la vista del público.*no lo ocultes/i);
+  assert.match(txt, /en voz alta su nombre y añade «vota»/i);
+  assert.match(txt, /devuélvele el sobre para que lo introduzca en la urna/i);
+  assert.deepEqual(tu.pdf, [10]);
+  assert.match(CICLO_VOTANTE[4].texto, /urna/);
+  const ident = [CICLO_VOTANTE[1].texto, ...CICLO_VOTANTE[1].detalle].join(' ');
+  assert.match(ident, /original/i);
+  assert.match(ident, /DNI \(también con MiDNI\), pasaporte o carné de conducir con fotografía/);
+  assert.match(ident, /caducados.*Nunca fotocopias/);
+  assert.match([...CICLO_VOTANTE[5].detalle].join(' '), /«x» en la columna/);
 });
 
 test('discrepancia censal y guía Markdown: recogen PDF 26, 29 y 33 sin dictar resolución', () => {
@@ -456,7 +483,7 @@ test('actualización de caché: nueva VERSION conserva el esquema de almacenamie
   const code = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const ctx = { self: { addEventListener() {}, location: { origin: 'x' } }, module: { exports: {} } };
   vm.runInNewContext(code, ctx);
-  assert.equal(ctx.module.exports.VERSION, '2026-11-28.6');
+  assert.equal(ctx.module.exports.VERSION, '2026-11-28.7');
   assert.equal(L.STORAGE_KEY, 'mesa29n.v1');
   const previa = {
     v: 1,

@@ -1,6 +1,6 @@
 /* Mesa 29N · service worker. Guarda toda la app en el dispositivo tras la
    primera carga (HTTPS o localhost) para que funcione sin conexión. */
-const VERSION = '2026-11-28.6';
+const VERSION = '2026-11-28.7';
 const CACHE = `mesa29n-${VERSION}`;
 
 const PAGINAS = Array.from({ length: 37 }, (_, i) => `pdf/paginas/p-${String(i + 1).padStart(2, '0')}.jpg`);

@@ -244,14 +244,47 @@ main { outline: none; }
 .step__detail ul { display: grid; gap: 4px; }
 .step__detail .done-box { margin-top: 10px; }
 
-/* Ciclo de votante */
-.cycle { counter-reset: c; list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
-.cycle li { counter-increment: c; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
-.cycle li::before {
-  content: counter(c); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+/* Ciclo de votante. Solo los hijos directos de .cycle llevan número (explícito, en .cycle__n):
+   las listas de aclaraciones dentro de cada paso no se numeran. */
+.cycle-card h3 { margin-top: 4px; outline: none; }
+.cycle-card--main { border: 2px solid var(--accent); }
+.cycle-card--main .kicker { color: var(--accent); }
+.cycle-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin-top: 8px; font-size: 0.875rem; font-weight: 600; }
+.cycle-sum__i { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
+.cycle-sum__i--tu { background: var(--accent); color: var(--accent-ink); }
+.cycle-sum__g { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cycle-sum__sep { color: var(--muted); }
+.cycle { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 14px; }
+.cycle > li { display: grid; grid-template-columns: 2em 1fr; gap: 10px; align-items: start; }
+.cycle__n {
+  width: 1.875em; height: 1.875em; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 0.9375rem;
 }
-.cycle .chips { margin-bottom: 4px; }
+.cycle__body { min-width: 0; }
+.cycle__who { font-size: 0.8125rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cycle__do { font-weight: 600; margin-top: 1px; }
+.cycle__det { margin-top: 4px; padding-left: 1.1em; display: grid; gap: 2px; font-size: 0.9375rem; }
+.cycle__alert { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 0.9375rem; }
+.cycle__alert strong { color: var(--warn); }
+.cycle__refs { margin-top: 8px; }
+.cycle__refs[hidden] { display: none; }
+.cycle__more { margin-top: 8px; text-align: left; }
+.cycle > li.cycle__step--tu {
+  margin: 0 -10px; padding: 10px; border-radius: 12px;
+  background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cycle__step--tu .cycle__who { color: var(--accent); }
+.cycle__step--tu .cycle__do { font-size: 1.0625rem; }
+/* Pantalla estrecha o texto muy grande (la consulta en em sigue al tamaño de letra):
+   el número pasa encima del paso para dejar todo el ancho al texto. */
+.cycle { container-type: inline-size; }
+.cycle__body { hyphens: auto; -webkit-hyphens: auto; }
+@container (max-width: 14em) {
+  .cycle > li { grid-template-columns: 1fr; gap: 4px; }
+}
+.hero--jornada { border-width: 1px; border-color: var(--line); }
+.hero--jornada .hero__label { color: var(--muted); }
+.hero--jornada h3 { font-size: 1.1875rem; }
 
 /* Interrupción */
 .timer { font-family: var(--serif); font-size: 2.5rem; font-variant-numeric: tabular-nums; font-weight: 700; margin: 6px 0; }

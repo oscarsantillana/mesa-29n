@@ -498,10 +498,18 @@ try {
     const { ctx, p } = await abrir({ estado: { v: 1, fase: 'votacion', hechos: { 'v-inicio': '2026-11-29T08:00:00.000Z' }, interrupciones: [], suspension: null } });
     const ciclo = p.locator('article.card', { hasText: 'Se repite con cada votante' });
     const txt = await ciclo.textContent();
-    assert.match(txt, /apéndice de altas.*bajas/i);
+    assert.match(txt, /apéndice de altas/i);
+    assert.match(txt, /No vota aquí\.\s*No puede votar aquí si figura en el apéndice de bajas/);
     assert.match(txt, /apéndice de solicitantes de voto por correo.*aunque falte la «C»/i);
     assert.match(txt, /copias de nombramientos.*interventores en otra Mesa/i);
     for (const pg of ['6', '7', '9', '10', '26']) assert.ok(await ciclo.locator(`[data-p="${pg}"]`).count() >= 1, `ciclo incluye PDF ${pg}`);
+    // Las fichas del paso 3 están plegadas tras un botón con aria-expanded; la condición «No vota aquí» no.
+    assert.ok(await ciclo.locator('.cycle__alert').isVisible(), '«No vota aquí» siempre visible');
+    const mas = ciclo.locator('[data-action="expand"][data-id="ciclo-3"]');
+    assert.equal(await mas.getAttribute('aria-expanded'), 'false');
+    assert.ok(await ciclo.locator('[data-id="interventor-otra-mesa"]').isHidden());
+    await mas.click();
+    assert.equal(await mas.getAttribute('aria-expanded'), 'true');
     await ciclo.locator('[data-action="inc"][data-id="interventor-otra-mesa"]').click();
     await p.locator('#sheet[open]').waitFor();
     assert.match(await p.locator('#sheet-title').textContent(), /interventor en otra Mesa/i);
@@ -509,6 +517,115 @@ try {
     await ctx.close();
   }
   ok('«Se repite con cada votante» recuerda apéndices (altas/bajas, correo sin C) y copias de interventores en otra Mesa con enlaces a fichas y PDF 6, 7, 9, 10, 26');
+
+  // ---------- 7c. Procedimiento por votante: numeración única, orden, papel de la Presidencia y lugar en «Ahora» ----------
+  // Defecto (captura real, 393 px): «.cycle li» numeraba también el <li> de la insignia de quién actúa
+  // (1 junto a la fila y 2 dentro de «Persona votante», 3 y 4 en «Vocales»…): 12 números para 6 pasos.
+  {
+    const abierta = { v: 1, fase: 'votacion', hechos: { 'v-inicio': '2026-11-29T08:00:00.000Z' }, interrupciones: [], suspension: null };
+    const ACT = ['Persona votante', 'Vocales', 'Vocales', 'Tú · Presidencia', 'Persona votante', 'Vocales'];
+    for (const [w, h] of TAMANOS) {
+      for (const grande of [false, true]) {
+        const et = `${w}px ${grande ? 200 : 100} %`;
+        const { ctx, p } = await abrir({ w, h, grande, estado: abierta });
+        const r = await p.evaluate(() => {
+          const card = document.querySelector('#ciclo-card');
+          const visible = (el) => { const c = getComputedStyle(el, '::before').content; return c !== 'none' && c !== 'normal' && c !== '""'; };
+          const pasos = [...card.querySelectorAll('.cycle > li')];
+          const cr = card.getBoundingClientRect();
+          return {
+            nums: pasos.map((li) => li.querySelector(':scope > .cycle__n')?.textContent),
+            numsTotales: [...card.querySelectorAll('.cycle__n')].map((n) => n.textContent),
+            conPseudo: [...card.querySelectorAll('li')].filter(visible).length,
+            anidadasNumeradas: [...card.querySelectorAll('.cycle ol, .cycle li li .cycle__n')].length,
+            quien: pasos.map((li) => li.querySelector('.cycle__who').textContent.replace(/^Paso \d+\. Quién actúa: /, '').trim()),
+            prefijos: pasos.map((li) => li.querySelector('.cycle__who .sr-only').textContent),
+            tu: pasos.map((li) => li.classList.contains('cycle__step--tu')),
+            resumen: card.querySelector('.cycle-sum').textContent.replace(/\s+/g, ' ').trim(),
+            solape: pasos.some((li) => { const n = li.querySelector('.cycle__n').getBoundingClientRect(); const b = li.querySelector('.cycle__who').getBoundingClientRect(); return n.right > b.left + 0.5 && n.bottom > b.top + 0.5; }),
+            fuera: [...card.querySelectorAll('.cycle *')].filter((el) => { const b = el.getBoundingClientRect(); return b.width && (b.right > cr.right + 0.5 || b.left < cr.left - 0.5); }).map((el) => el.className),
+            hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            orden: [...document.querySelectorAll('#ahora > *')].map((el) => el.id || el.className.split(' ')[0]),
+            heroEnCiclo: document.querySelector('#ahora [data-hero]')?.id,
+          };
+        });
+        assert.deepEqual(r.nums, ['1', '2', '3', '4', '5', '6'], `${et}: un número por acción`);
+        assert.deepEqual(r.numsTotales, ['1', '2', '3', '4', '5', '6'], `${et}: ningún número más en la tarjeta`);
+        assert.equal(r.conPseudo, 0, `${et}: ningún li con contador CSS`);
+        assert.equal(r.anidadasNumeradas, 0, `${et}: aclaraciones sin numerar`);
+        assert.deepEqual(r.quien, ACT, `${et}: quién actúa en cada paso`);
+        assert.deepEqual(r.prefijos, [1, 2, 3, 4, 5, 6].map((n) => `Paso ${n}. Quién actúa: `), `${et}: número para lector de pantalla, una vez`);
+        assert.deepEqual(r.tu, [false, false, false, true, false, false], `${et}: solo se destaca el paso de la Presidencia`);
+        assert.equal(r.resumen, 'Orden: 1 Votante→, 2 Vocales→, 3 Vocales→, 4 Tú→, 5 Votante→, 6 Vocales', `${et}: resumen (texto, sin flechas para el lector)`);
+        assert.equal(r.solape, false, `${et}: el número no se monta sobre el texto`);
+        assert.deepEqual(r.fuera, [], `${et}: nada sale de la tarjeta`);
+        assert.equal(r.hscroll, false, `${et}: sin desplazamiento horizontal`);
+        // Con la votación abierta, el procedimiento va antes que la tarea de fondo y recibe el foco de «Ahora».
+        const iCiclo = r.orden.indexOf('ciclo-card'); const iHero = r.orden.indexOf('card');
+        assert.ok(iCiclo > -1 && r.orden.slice(0, iCiclo).every((x) => x !== 'card'), `${et}: procedimiento primero ${r.orden}`);
+        assert.ok(iHero > iCiclo, `${et}: tarea de jornada después`);
+        assert.equal(r.heroEnCiclo, 'ciclo-t');
+        if (!grande) {
+          const top = await p.evaluate(() => ({ t: document.querySelector('#ciclo-t').getBoundingClientRect().bottom, tabs: document.querySelector('.tabs').getBoundingClientRect().top }));
+          assert.ok(top.t < top.tabs, `${et}: título del procedimiento a la vista al abrir ${JSON.stringify(top)}`);
+        }
+        await ctx.close();
+      }
+    }
+    // Lectura con lector de pantalla: una lista de 6 elementos; cada uno empieza por quién actúa.
+    {
+      const { ctx, p } = await abrir({ estado: abierta });
+      const snap = await p.locator('#ciclo-card .cycle').ariaSnapshot();
+      const items = snap.split('\n').filter((l) => /^  - listitem/.test(l));
+      assert.equal(items.length, 6, snap);
+      assert.ok(/^- list/.test(snap.trim()), snap);
+      assert.doesNotMatch(snap, /- list "Quién actúa"/, 'quién actúa ya no es una lista anidada');
+      const textosItems = await p.locator('#ciclo-card .cycle > li').evaluateAll((ls) => ls.map((li) => li.querySelector('.cycle__body').textContent.replace(/\s+/g, ' ').trim())); // .cycle__n (aria-hidden) queda fuera
+      assert.deepEqual(textosItems.map((t) => t.match(/^Paso (\d+)\./)?.[1]), ['1', '2', '3', '4', '5', '6'], 'el lector oye «Paso N» al empezar cada elemento (el número visible es aria-hidden)');
+      assert.ok(textosItems.every((t) => (t.match(/Paso \d+\./g) || []).length === 1), 'cada número se anuncia una sola vez');
+      assert.match(snap, /listitem:[\s\S]*Paso 1\. Quién actúa: Persona votante/, snap);
+      const lineas = await p.locator('#ciclo-card .cycle > li').evaluateAll((ls) => ls.map((li) => li.innerText.split('\n').map((x) => x.replace(/^paso \d+\.\s*quién actúa:\s*/i, '').trim()).filter(Boolean).slice(0, 2))); // el prefijo .sr-only no se ve (cada motor lo pone en una línea distinta)
+      assert.deepEqual(lineas.map((l) => l[0]), ['1', '2', '3', '4', '5', '6'], 'orden visual: primero el número');
+      assert.deepEqual(lineas.map((l) => l[1]), ACT.map((a) => a.toUpperCase()), 'orden visual: después quién actúa');
+      // Acción de la Presidencia (PDF 10, impresa 9)
+      const tu = await p.locator('#ciclo-card .cycle__step--tu').textContent();
+      for (const re of [/sobre de votación cerrado/, /a la vista del público.*no lo ocultes/, /en voz alta su nombre y añade «vota»/, /Devuélvele el sobre para que lo introduzca en la urna/]) assert.match(tu, re);
+      assert.equal(await p.locator('#ciclo-card .cycle__step--tu [data-p="10"]').count(), 1);
+      assert.match(await p.locator('#ciclo-card').textContent(), /Tu parte es el paso 4/);
+      // La tarea de fondo no se presenta como atajo al cierre
+      const fin = p.locator('#ahora .hero--jornada [data-action="toggle"][data-id="v-papeletas"]');
+      assert.equal(await fin.evaluate((b) => b.classList.contains('btn--ok') || b.classList.contains('btn--primary')), false, 'marca de cierre no principal');
+      assert.match(await p.locator('#ahora .hero--jornada').textContent(), /Durante toda la jornada[\s\S]*solo al llegar la hora de cierre/i);
+      // Plegar/desplegar fichas: objetivo táctil y estado conservado tras repintar
+      const mas = p.locator('#ciclo-card [data-action="expand"][data-id="ciclo-2"]');
+      assert.ok((await mas.boundingBox()).height >= 44);
+      await mas.click();
+      await p.locator('#ahora .check[data-id="v-papeletas"]').click(); // repinta «Ahora»
+      await p.locator('#toast-undo').click();
+      assert.equal(await p.locator('#ciclo-card [data-action="expand"][data-id="ciclo-2"]').getAttribute('aria-expanded'), 'true');
+      assert.ok(await p.locator('#ciclo-card [data-id="midni"]').isVisible());
+      await ctx.close();
+    }
+    // Al anunciar «Empieza la votación» desde «Ahora toca», el foco va al procedimiento.
+    for (const [w, h] of TAMANOS) {
+      const { ctx, p } = await abrir({ w, h, estado: { ...abierta, hechos: {} } });
+      assert.equal(await p.locator('#ciclo-t[data-hero]').count(), 0, 'antes de empezar, «Ahora toca» es el anuncio');
+      assert.equal(await p.locator('#ciclo-card .kicker').textContent(), 'Se repite con cada votante');
+      await p.locator('#ahora .hero [data-action="toggle"][data-id="v-inicio"]').click();
+      assert.equal(await p.evaluate(() => document.activeElement?.id), 'ciclo-t');
+      assertBajoCabecera(await bajoCabecera(p, '#ciclo-t'), `${w}: procedimiento tras «Empieza la votación»`);
+      await ctx.close();
+    }
+    // Con una interrupción en curso se mantiene el orden anterior: la tarea y el cronómetro mandan.
+    {
+      const { ctx, p } = await abrir({ estado: { ...abierta, interrupciones: [{ inicio: new Date(Date.now() - 60000).toISOString(), fin: null }] } });
+      const orden = await p.evaluate(() => [...document.querySelectorAll('#ahora > article')].map((a) => a.id || a.className));
+      assert.ok(orden.findIndex((x) => /hero/.test(x)) < orden.indexOf('ciclo-card'), JSON.stringify(orden));
+      assert.equal(await p.locator('#ahora .hero .btn--ok[data-id="v-papeletas"]').count(), 1);
+      await ctx.close();
+    }
+  }
+  ok('procedimiento por votante: 6 números (uno por acción) a 320/393 px y 100/200 %, actor de cada paso, tu paso 4 destacado, primero en «Ahora» con la votación abierta y sin atajo al cierre');
 
   // ---------- 8. PDF completo: una sola preparación y gesto de compartir ----------
   const stubPdf = ({ retraso = 0, falla = false, share = 'ok', offline = false } = {}) => (cfg) => {
